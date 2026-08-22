@@ -62,14 +62,14 @@
             opacity: 0.8;
         }
 
-        /* ---------- ИНСТРУКЦИЯ (ОДНА) ---------- */
+        /* ---------- ИНСТРУКЦИЯ ---------- */
         .instruction {
             background: rgba(255, 215, 0, 0.10);
             padding: 12px 24px;
             border-radius: 60px;
             border: 2px solid rgba(255, 215, 0, 0.20);
             animation: pulseGlow 2.4s infinite ease-in-out;
-            margin-bottom: 80px;
+            margin-bottom: 18px;
             display: inline-flex;
             align-items: center;
             gap: 8px;
@@ -300,7 +300,7 @@
             transform: scale(0.96);
         }
 
-        /* ---------- АДАПТИВНЫЕ ПРАВКИ ---------- */
+        /* ---------- АДАПТИВ ---------- */
         @media (max-width: 500px) {
             .card {
                 padding: 20px 16px 28px;
@@ -355,14 +355,12 @@
     <h1>🎂 С днём рождения!</h1>
     <div class="subtitle">✨ Пусть всё сбывается ✨</div>
 
-    <!-- ИНСТРУКЦИЯ — одна, с отступом от свечей -->
     <div class="instruction" id="instruction">
         <span class="icon">🎤</span>
         <span class="text">Подуй в микрофон</span>
         <span class="icon">🎤</span>
     </div>
 
-    <!-- ТОРТ -->
     <div class="cake-wrapper">
         <div class="cake">
             <div class="decoration"></div>
@@ -371,7 +369,6 @@
             <div class="decoration"></div>
             <div class="decoration"></div>
             <div class="decoration"></div>
-
             <div class="candles" id="candlesContainer"></div>
         </div>
     </div>
@@ -454,62 +451,64 @@
     }
 
     // ================================================================
-    // 3. ЗАДУВАНИЕ ВСЕХ СВЕЧЕЙ
+    // 3. ЗАДУВАНИЕ ОДНОЙ СЛУЧАЙНОЙ СВЕЧИ
     // ================================================================
-    function blowOutAll() {
+    function blowOutOne() {
         if (!isGameActive || allOut) return;
 
-        let anyLit = false;
-        candles.forEach(c => {
-            if (c.lit) {
-                c.flame.classList.add('extinguished');
-                c.lit = false;
-                c.element.dataset.lit = 'false';
-                anyLit = true;
-            }
-        });
+        // Найти все горящие свечи
+        const litCandles = candles.filter(c => c.lit);
+        
+        if (litCandles.length === 0) {
+            // Если все уже погашены, проверяем победу
+            checkAllExtinguished();
+            return;
+        }
 
-        if (!anyLit) return;
+        // Выбрать случайную горящую свечу
+        const randomIndex = Math.floor(Math.random() * litCandles.length);
+        const candleToExtinguish = litCandles[randomIndex];
 
-        if (navigator.vibrate) navigator.vibrate(20);
+        // Погасить её
+        candleToExtinguish.flame.classList.add('extinguished');
+        candleToExtinguish.lit = false;
+        candleToExtinguish.element.dataset.lit = 'false';
+
+        if (navigator.vibrate) navigator.vibrate(15);
         updateCounter();
 
         // ============================================================
-        // 4. НЕПОСЛУШНЫЕ СВЕЧИ — зажигаются снова (случайно)
+        // 4. НЕПОСЛУШНАЯ СВЕЧА — зажигается снова (1 случайная)
         // ============================================================
-        const delay = 900 + Math.random() * 1200;
+        const delay = 800 + Math.random() * 1200;
         const timer = setTimeout(() => {
             if (allOut || !isGameActive) return;
 
-            // Зажигаем от 2 до 4 свечей (но не больше половины)
-            const countToRelight = Math.min(
-                2 + Math.floor(Math.random() * 3),
-                Math.floor(CANDLE_COUNT * 0.5)
-            );
-
+            // Найти все погасшие свечи
             const extinguished = candles.filter(c => !c.lit);
             if (extinguished.length === 0) {
-                checkAllExtinguished();
+                // Все горят — ничего не делаем
                 return;
             }
 
-            const shuffled = extinguished.sort(() => Math.random() - 0.5);
-            const toRelight = shuffled.slice(0, Math.min(countToRelight, extinguished.length));
+            // Выбрать случайную погасшую свечу и зажечь
+            const randomIdx = Math.floor(Math.random() * extinguished.length);
+            const candleToRelight = extinguished[randomIdx];
 
-            toRelight.forEach(c => {
-                c.flame.classList.remove('extinguished');
-                c.lit = true;
-                c.element.dataset.lit = 'true';
-            });
+            candleToRelight.flame.classList.remove('extinguished');
+            candleToRelight.lit = true;
+            candleToRelight.element.dataset.lit = 'true';
 
             updateCounter();
+
+            // Проверить, может все погашены (если случайно зажглась последняя)
             checkAllExtinguished();
 
         }, delay);
 
         retryTimers.push(timer);
 
-        // Дополнительная проверка через 2.5 сек
+        // Проверка через 2.5 секунды на случай победы
         const timer2 = setTimeout(() => {
             checkAllExtinguished();
         }, 2500);
@@ -577,7 +576,7 @@
     }
 
     // ================================================================
-    // 8. МИКРОФОН — с ПОВЫШЕННЫМ ПОРОГОМ (сложнее задуть)
+    // 8. МИКРОФОН
     // ================================================================
     let audioContext = null;
     let analyser = null;
@@ -591,7 +590,7 @@
         try {
             audioContext = new (window.AudioContext || window.webkitAudioContext)();
             analyser = audioContext.createAnalyser();
-            analyser.fftSize = 512;          // больше размер = точнее анализ
+            analyser.fftSize = 512;
             analyser.smoothingTimeConstant = 0.8;
             dataArray = new Uint8Array(analyser.frequencyBinCount);
 
@@ -615,7 +614,6 @@
 
         analyser.getByteFrequencyData(dataArray);
 
-        // Считаем среднюю громкость
         let sum = 0;
         for (let i = 0; i < dataArray.length; i++) {
             sum += dataArray[i];
@@ -623,37 +621,35 @@
         const avg = sum / dataArray.length;
 
         // ============================================================
-        // 🔥 ПОРОГ ПОВЫШЕН с 55 → 72 (дуть надо сильнее!)
+        // ЧУВСТВИТЕЛЬНОСТЬ: 55 — средняя (можно менять)
         // ============================================================
-        const BLOW_THRESHOLD = 60;
+        const BLOW_THRESHOLD = 55;
 
         if (avg > BLOW_THRESHOLD && !blowCooldown && !allOut) {
             blowCooldown = true;
-            blowOutAll();
+            blowOutOne(); // ← теперь задувается только ОДНА свеча
 
-            if (navigator.vibrate) navigator.vibrate(30);
+            if (navigator.vibrate) navigator.vibrate(20);
 
-            // Кулдаун 700 мс (чтобы не срабатывало от эха)
             setTimeout(() => {
                 blowCooldown = false;
-            }, 700);
+            }, 600);
         }
 
         requestAnimationFrame(detectBlow);
     }
 
     // ================================================================
-    // 9. ЗАПУСК — микрофон СРАЗУ (без клика!)
+    // 9. ЗАПУСК
     // ================================================================
     createCandles();
 
-    // Пробуем включить микрофон сразу при загрузке
-    // (браузер может заблокировать, но попытка будет)
+    // Микрофон сразу при загрузке
     setTimeout(() => {
         initAudio();
     }, 300);
 
-    // Если вдруг не сработало — дублируем по первому касанию
+    // Дублируем по клику (на случай блокировки браузером)
     document.addEventListener('click', () => {
         if (!audioContext) initAudio();
     }, { once: true });
